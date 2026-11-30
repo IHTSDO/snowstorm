@@ -468,17 +468,13 @@ public class ExportService {
 		}
 
 		/**
-		 * Adds the tag to the file name prefix. Core component files take it at the end of the content type, the second
-		 * element: {@code sct2_Concept_} becomes {@code sct2_ConceptEdition_}. Refset files keep their content type and take
-		 * it at the end of the prefix, just before the release type: {@code der2_cRefset_Language} becomes
-		 * {@code der2_cRefset_LanguageEdition}, giving {@code der2_cRefset_LanguageEditionSnapshot-en_INT_20270701.txt}.
+		 * Adds the tag to the file name prefix at the end of the content type, the second element, in core component and
+		 * refset files alike: {@code sct2_Concept_} becomes {@code sct2_ConceptEdition_} and {@code der2_Refset_Simple}
+		 * becomes {@code der2_RefsetEdition_Simple}, giving {@code der2_RefsetEdition_SimpleSnapshot_INT_20270701.txt}.
 		 */
 		static String withPackageTypeTag(String entryFilenamePrefix, String packageTypeTag) {
 			if (packageTypeTag == null) {
 				return entryFilenamePrefix;
-			}
-			if (entryFilenamePrefix.contains("Refset_")) {
-				return entryFilenamePrefix + packageTypeTag;
 			}
 			int contentTypeEnd = entryFilenamePrefix.indexOf('_', entryFilenamePrefix.indexOf('_') + 1);
 			if (contentTypeEnd < 0) {

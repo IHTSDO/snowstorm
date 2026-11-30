@@ -570,9 +570,10 @@ class ExportServiceTest extends AbstractTest {
 		assertTrue(entryNames.contains("SnomedCT_Export/RF2Release/Terminology/sct2_ConceptEdition_Delta_INT_20210731.txt"), entryNames.toString());
 		assertTrue(entryNames.contains("SnomedCT_Export/RF2Release/Terminology/sct2_StatedRelationshipEdition_Delta_INT_20210731.txt"), entryNames.toString());
 		assertTrue(entryNames.contains("SnomedCT_Export/RF2Release/Terminology/sct2_RelationshipConcreteValuesEdition_Delta_INT_20210731.txt"), entryNames.toString());
-		assertTrue(entryNames.contains("SnomedCT_Export/RF2Release/Terminology/sct2_sRefset_OWLExpression733073007EditionDelta_INT_20210731.txt"), entryNames.toString());
-		// Core component files take the tag after the content type, refset files before the release type
-		assertTrue(entryNames.stream().allMatch(name -> name.endsWith(name.contains("Refset_") ? "EditionDelta_INT_20210731.txt" : "Edition_Delta_INT_20210731.txt")),
+		assertTrue(entryNames.contains("SnomedCT_Export/RF2Release/Terminology/sct2_sRefsetEdition_OWLExpression733073007Delta_INT_20210731.txt"), entryNames.toString());
+		// Core component and refset files alike take the tag directly after the content type
+		assertTrue(entryNames.stream().allMatch(name -> name.substring(name.lastIndexOf('/') + 1).split("_")[1].endsWith("Edition")
+						&& name.endsWith("Delta_INT_20210731.txt")),
 				entryNames.toString());
 	}
 

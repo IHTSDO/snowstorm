@@ -33,11 +33,14 @@ class ExportServiceClassificationNamingTest {
 	}
 
 	@Test
-	void refsetFileNameWithPackageTypeTagBeforeReleaseType() {
+	void refsetFileNameWithPackageTypeTagAfterContentType() {
 		ExportService.RF2FileNaming edition = new ExportService.RF2FileNaming("INT", "Edition");
-		assertEquals("sct2_sRefset_OWLExpression733073007EditionDelta_INT_20270701.txt", edition.fileName("sct2_sRefset_OWLExpression733073007", RF2Type.DELTA, "20270701"));
-		assertEquals("der2_cissccRefset_MRCMAttributeDomainEditionSnapshot_INT_20270701.txt", edition.fileName("der2_cissccRefset_MRCMAttributeDomain", RF2Type.SNAPSHOT, "20270701"));
-		assertEquals("der2_cRefset_DICOMLanguageEditionSnapshot_INT_20240701.txt", edition.fileName("der2_cRefset_DICOMLanguage", RF2Type.SNAPSHOT, "20240701"));
+		assertEquals("sct2_sRefsetEdition_OWLExpression733073007Delta_INT_20270701.txt", edition.fileName("sct2_sRefset_OWLExpression733073007", RF2Type.DELTA, "20270701"));
+		assertEquals("der2_cissccRefsetEdition_MRCMAttributeDomainSnapshot_INT_20270701.txt", edition.fileName("der2_cissccRefset_MRCMAttributeDomain", RF2Type.SNAPSHOT, "20270701"));
+		assertEquals("der2_RefsetEdition_SimpleFull_INT_20261001.txt", edition.fileName("der2_Refset_Simple", RF2Type.FULL, "20261001"));
+		ExportService.RF2FileNaming extension = new ExportService.RF2FileNaming("KR1000267", "Extension");
+		assertEquals("der2_RefsetExtension_163381000267102SimpleFull_KR1000267_20261215.txt",
+				extension.fileName("der2_Refset_163381000267102Simple", RF2Type.FULL, "20261215"));
 	}
 
 	@Test
