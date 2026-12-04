@@ -74,6 +74,11 @@ public class ExportService {
 		this.sBranchService = sBranchService;
 	}
 
+	private static final String LEGACY_ASSOCIATION_REFSET_NAME = "AssociationReference";
+	private static final String ASSOCIATION_REFSET_NAME = "Association";
+	private static final String LEGACY_SIMPLE_REFSET_NAME = "SimpleRefset";
+	private static final String SIMPLE_REFSET_NAME = "Simple";
+
 	private final Set<String> refsetTypesRequiredForClassification = Sets.newHashSet(Concepts.REFSET_MRCM_ATTRIBUTE_DOMAIN, Concepts.OWL_EXPRESSION_TYPE_REFERENCE_SET, Concepts.MODULE_DEPENDENCY_REFERENCE_SET);
 
 	private final Logger logger = LoggerFactory.getLogger(getClass());
@@ -261,14 +266,15 @@ public class ExportService {
 
 		String entryDirectoryPrefix = "SnomedCT_Export/RF2Release/";
 		String codeSystemRF2Name = "INT";
+		final CodeSystem codeSystem = codeSystemService.findClosestCodeSystemUsingAnyBranch(branchPath, false);
 		if (!legacyZipNaming) {
 			entryDirectoryPrefix = format("SnomedCT_Export/%s/", exportType.getName());
 
-			final CodeSystem codeSystem = codeSystemService.findClosestCodeSystemUsingAnyBranch(branchPath, false);
 			if (codeSystem != null && codeSystem.getShortCode() != null) {
 				codeSystemRF2Name = codeSystem.getShortCode();
 			}
 		}
+		final boolean legacyNamingConvention = codeSystem == null || codeSystem.isLegacyNamingConvention();
 
 		branchService.lockBranch(branchPath, branchMetadataHelper.getBranchLockMetadata("Exporting RF2 " + exportType.getName()));
 		try {
@@ -311,7 +317,7 @@ public class ExportService {
 
 				// Write Reference Sets
 				exportRefsetMembers(branchPath, filenameEffectiveDate, exportType, forClassification, languageOnly, transientEffectiveTime, startEffectiveTime,
-						moduleIds, refsetIds, allContentBranchCriteria, selectionBranchCriteria, refsetOnlyExport, entryDirectoryPrefix, zipOutputStream, codeSystemRF2Name);
+						moduleIds, refsetIds, allContentBranchCriteria, selectionBranchCriteria, refsetOnlyExport, entryDirectoryPrefix, zipOutputStream, codeSystemRF2Name, legacyNamingConvention);
 			}
 
 			logger.info("{} export of {}{} complete in {} seconds.", exportType, branchPath, exportStr, TimerUtil.secondsSince(startTime));
@@ -359,7 +365,8 @@ public class ExportService {
 	}
 
 	private void exportRefsetMembers(String branchPath, String filenameEffectiveDate, RF2Type exportType, boolean forClassification, boolean languageOnly, String transientEffectiveTime,
-									 String startEffectiveTime, Set<String> moduleIds, Set<String> refsetIds, BranchCriteria allContentBranchCriteria, BranchCriteria selectionBranchCriteria, boolean refsetOnlyExport, String entryDirectoryPrefix, ZipOutputStream zipOutputStream, String codeSystemRF2Name) {
+									 String startEffectiveTime, Set<String> moduleIds, Set<String> refsetIds, BranchCriteria allContentBranchCriteria, BranchCriteria selectionBranchCriteria, boolean refsetOnlyExport, String entryDirectoryPrefix, ZipOutputStream zipOutputStream, String codeSystemRF2Name,
+									 boolean legacyNamingConvention) {
 
 		List<ReferenceSetType> referenceSetTypes = getReferenceSetTypes(allContentBranchCriteria.getEntityBranchCriteria(ReferenceSetType.class)).stream()
 				.filter(type -> !forClassification || refsetTypesRequiredForClassification.contains(type.getConceptId()))
@@ -373,14 +380,14 @@ public class ExportService {
 			List<Long> refsetsOfThisType = new ArrayList<>(queryService.findDescendantIdsAsUnion(allContentBranchCriteria, true, Collections.singleton(Long.parseLong(referenceSetType.getConceptId()))));
 			refsetsOfThisType.add(Long.parseLong(referenceSetType.getConceptId()));
 			for (Long refsetToExport : refsetsOfThisType) {
-				exportRefset(branchPath, filenameEffectiveDate, exportType, transientEffectiveTime, startEffectiveTime, moduleIds, refsetIds, refsetOnlyExport, entryDirectoryPrefix, zipOutputStream, codeSystemRF2Name, referenceSetType, refsetToExport, memberBranchCriteria, refsetsOfThisType);
+				exportRefset(branchPath, filenameEffectiveDate, exportType, transientEffectiveTime, startEffectiveTime, moduleIds, refsetIds, refsetOnlyExport, entryDirectoryPrefix, zipOutputStream, codeSystemRF2Name, legacyNamingConvention, referenceSetType, refsetToExport, memberBranchCriteria, refsetsOfThisType);
 			}
 		}
 	}
 
 	private void exportRefset(String branchPath, String filenameEffectiveDate, RF2Type exportType, String transientEffectiveTime,
 							  String startEffectiveTime, Set<String> moduleIds, Set<String> refsetIds, boolean refsetOnlyExport, String entryDirectoryPrefix,
-							  ZipOutputStream zipOutputStream, String codeSystemRF2Name, ReferenceSetType referenceSetType, Long refsetToExport, Query memberBranchCriteria,
+							  ZipOutputStream zipOutputStream, String codeSystemRF2Name, boolean legacyNamingConvention, ReferenceSetType referenceSetType, Long refsetToExport, Query memberBranchCriteria,
 							  List<Long> refsetsOfThisType) {
 
 		if (!refsetOnlyExport || refsetIds.contains(refsetToExport.toString())) {
@@ -392,7 +399,7 @@ public class ExportService {
 				logger.info("Exporting Reference Set {} {} with {} members", refsetToExport, referenceSetType.getName(), memberCount);
 				String exportDir = referenceSetType.getExportDir();
 				String entryDirectory = !exportDir.startsWith("/") ? "Refset/" + exportDir + "/" : exportDir.substring(1) + "/";
-				String entryFilenamePrefix = (!entryDirectory.startsWith("Terminology/") ? "der2_" : "sct2_") + referenceSetType.getFieldTypes() + "Refset_" + referenceSetType.getName() + (refsetsOfThisType.size() > 1 ? refsetToExport : "");
+				String entryFilenamePrefix = (!entryDirectory.startsWith("Terminology/") ? "der2_" : "sct2_") + referenceSetType.getFieldTypes() + "Refset_" + getRefsetFileName(referenceSetType.getName(), legacyNamingConvention) + (refsetsOfThisType.size() > 1 ? refsetToExport : "");
 				exportComponents(
 						ReferenceSetMember.class,
 						entryDirectoryPrefix, entryDirectory,
@@ -407,6 +414,31 @@ public class ExportService {
 						null);
 			}
 		}
+	}
+
+	/**
+	 * The refset name used in the content sub type of a refset file name. The legacy naming convention uses the
+	 * configured refset type name as it is. The new naming convention renames {@code AssociationReference} to
+	 * {@code Association} and {@code SimpleRefset} to {@code Simple}.
+	 *
+	 * @param refsetTypeName         the configured refset type name, for example {@code AssociationReference}
+	 * @param legacyNamingConvention whether the code system of the exported branch uses the legacy naming convention
+	 */
+	static String getRefsetFileName(String refsetTypeName, boolean legacyNamingConvention) {
+		if (legacyNamingConvention || refsetTypeName == null) {
+			return refsetTypeName;
+		}
+		if (refsetTypeName.endsWith(LEGACY_ASSOCIATION_REFSET_NAME)) {
+			return replaceSuffix(refsetTypeName, LEGACY_ASSOCIATION_REFSET_NAME, ASSOCIATION_REFSET_NAME);
+		}
+		if (refsetTypeName.endsWith(LEGACY_SIMPLE_REFSET_NAME)) {
+			return replaceSuffix(refsetTypeName, LEGACY_SIMPLE_REFSET_NAME, SIMPLE_REFSET_NAME);
+		}
+		return refsetTypeName;
+	}
+
+	private static String replaceSuffix(String value, String suffix, String replacement) {
+		return value.substring(0, value.length() - suffix.length()) + replacement;
 	}
 
 	public String getFilename(ExportConfiguration exportConfiguration) {
