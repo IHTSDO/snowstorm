@@ -6,6 +6,7 @@ import java.util.*;
 public class MemberSearchRequest {
 
 	private Boolean active;
+	private Boolean released;
 	private Boolean isNullEffectiveTime;
 	private String referenceSet;
 	private String refsetType;
@@ -167,6 +168,15 @@ public class MemberSearchRequest {
 	public MemberSearchRequest isNullEffectiveTime(Boolean isNullEffectiveTime) {
 		this.isNullEffectiveTime = isNullEffectiveTime;
 		return this;
+	}
+
+	public MemberSearchRequest released(Boolean released) {
+		this.released = released;
+		return this;
+	}
+
+	public Boolean getReleased() {
+		return released;
 	}
 	
 	public Boolean isNullEffectiveTime() {

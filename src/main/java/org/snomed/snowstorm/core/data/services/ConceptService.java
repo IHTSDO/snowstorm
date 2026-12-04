@@ -710,7 +710,7 @@ public class ConceptService extends ComponentService {
 			if (concept.isReleased() && !force) {
 				throw new IllegalStateException("Released concept will not be deleted.");
 			}
-			conceptUpdateHelper.doDeleteConcept(path, commit, concept);
+			conceptUpdateHelper.doDeleteConcept(path, commit, concept, force);
 			concepts.add(concept);
 		}
 		return concepts;

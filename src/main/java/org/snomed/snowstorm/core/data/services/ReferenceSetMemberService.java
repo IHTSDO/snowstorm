@@ -207,6 +207,10 @@ public class ReferenceSetMemberService extends ComponentService {
 				builder.must(existsQuery(SnomedComponent.Fields.EFFECTIVE_TIME));
 			}
 		}
+
+		if (searchRequest.getReleased() != null) {
+			builder.must(termQuery(SnomedComponent.Fields.RELEASED, searchRequest.getReleased()));
+		}
 		
 		String referenceSet = searchRequest.getReferenceSet();
 		if (!Strings.isNullOrEmpty(referenceSet)) {

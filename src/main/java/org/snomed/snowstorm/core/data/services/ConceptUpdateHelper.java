@@ -22,7 +22,6 @@ import org.snomed.snowstorm.core.util.DescriptionHelper;
 import org.snomed.snowstorm.core.util.TimerUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.elasticsearch.core.SearchHitsIterator;
 import org.springframework.data.elasticsearch.client.elc.NativeQuery;
@@ -620,7 +619,7 @@ public class ConceptUpdateHelper extends ComponentService {
 
 
 
-	void doDeleteConcept(String path, Commit commit, Concept concept) {
+	void doDeleteConcept(String path, Commit commit, Concept concept, boolean force) {
 		// Mark concept and components as deleted
 		logger.info("Deleting concept {} on branch {} at timepoint {}", concept.getConceptId(), path, commit.getTimepoint());
 		concept.markDeleted();
@@ -642,18 +641,10 @@ public class ConceptUpdateHelper extends ComponentService {
 		membersToDelete.addAll(concept.getAllAnnotationMembers());
 		concept.getRelationships().forEach(Relationship::markDeleted);
 
-		MemberSearchRequest memberSearchRequest = new MemberSearchRequest();
-		memberSearchRequest.referenceSet(Concepts.REFSET_DESCRIPTOR_REFSET);
-		memberSearchRequest.referencedComponentId(concept.getId());
-		List<ReferenceSetMember> membersInRefSet = memberService.findMembers(path, memberSearchRequest, PageRequest.of(0, 100)).getContent();
-		if (!membersInRefSet.isEmpty()) {
-			Set<String> ids = new HashSet<>();
-			membersInRefSet.forEach(member -> ids.add(member.getId()));
-			membersToDelete.addAll(membersInRefSet);
-
-			logger.info("{} |{}| will be removed from {} |Reference set descriptor| on branch {}.", concept.getId(), concept.getFsn().getTerm(), Concepts.REFSET_DESCRIPTOR_REFSET, path);
-			logger.debug("{} will be removed from {} |Reference set descriptor| on branch {}.", ids, Concepts.REFSET_DESCRIPTOR_REFSET, path);
-		}
+		Boolean releasedFilter = force ? null : false;
+		List<ReferenceSetMember> additionalMembers = memberService.findMembers(path, new MemberSearchRequest().referencedComponentId(concept.getId()).released(releasedFilter), LARGE_PAGE).getContent();
+		membersToDelete.addAll(additionalMembers);
+		logger.debug("Deleting refset members referencing concept {}: {}", concept.getId(), additionalMembers.stream().map(ReferenceSetMember::getId).toList());
 
 		// Persist deletion
 		doSaveBatchConcepts(Sets.newHashSet(concept), commit);

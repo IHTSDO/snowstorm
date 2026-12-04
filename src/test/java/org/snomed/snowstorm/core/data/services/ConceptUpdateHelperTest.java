@@ -2,6 +2,7 @@ package org.snomed.snowstorm.core.data.services;
 
 import io.kaicode.elasticvc.api.BranchService;
 import io.kaicode.elasticvc.domain.Branch;
+import io.kaicode.elasticvc.domain.Commit;
 import org.junit.jupiter.api.Test;
 import org.snomed.snowstorm.AbstractTest;
 import org.snomed.snowstorm.core.data.domain.*;
@@ -21,6 +22,11 @@ class ConceptUpdateHelperTest extends AbstractTest {
 	private static final String BRANCH_AB = "MAIN/AAA/BBB";
 	private static final String SHORTNAME_AB = "SNOMEDCT-BBB";
 	private static final String MODULE_AB = "1234567891011";
+
+	private static final String BRANCH_A_TASK = "MAIN/AAA/TASK-1";
+
+	private static final String BRANCH_XX = "MAIN/SNOMEDCT-XX";
+	private static final String SHORTNAME_XX = "SNOMEDCT-XX";
 
 	private static final String FINDING_SITE = "363698007";
 	private static final String STOMACH = "69695003";
@@ -123,6 +129,67 @@ class ConceptUpdateHelperTest extends AbstractTest {
 		assertTrue(referenceSetMembersAfter.isEmpty());
 	}
 
+	@Test
+	void deleteConceptsAndComponentsWithinCommit_ShouldRollbackMemberDeletion_WhenCommitIsAbandoned() throws ServiceException {
+		// given
+		givenRefSetAncestorsExist();
+		String conceptId = givenConceptWithSimpleRefsetMemberOn("MAIN");
+
+		// when
+		try (Commit commit = branchService.openCommit("MAIN")) {
+			conceptService.deleteConceptsAndComponentsWithinCommit(Collections.singleton(conceptId), commit, false);
+		}
+
+		// then
+		assertNotNull(conceptService.find(conceptId, "MAIN"));
+		assertEquals(1, findSimpleRefsetMemberCount(conceptId, "MAIN"));
+	}
+
+	@Test
+	void deleteConceptsAndComponentsWithinCommit_ShouldDeleteSimpleRefsetMember_WhenConceptIsUnpublished() throws ServiceException {
+		// given
+		givenRefSetAncestorsExist();
+		String conceptId = givenConceptWithSimpleRefsetMemberOn("MAIN");
+
+		// when
+		conceptService.deleteConceptAndComponents(conceptId, "MAIN", false);
+
+		// then
+		assertEquals(0, findSimpleRefsetMemberCount(conceptId, "MAIN"));
+	}
+
+	@Test
+	void deleteConceptsAndComponentsWithinCommit_ShouldDeleteProjectBranchSimpleRefsetMember_WhenConceptDeletedOnTaskBranch() throws ServiceException {
+		// given
+		givenRefSetAncestorsExist();
+		givenCodeSystemExists(SHORTNAME_A, BRANCH_A);
+		String conceptId = givenConceptWithSimpleRefsetMemberOn(BRANCH_A);
+		branchService.create(BRANCH_A_TASK);
+
+		// when
+		conceptService.deleteConceptAndComponents(conceptId, BRANCH_A_TASK, false);
+
+		// then
+		assertEquals(0, findSimpleRefsetMemberCount(conceptId, BRANCH_A_TASK));
+	}
+
+	@Test
+	void deleteConceptsAndComponentsWithinCommit_ShouldDeletePublishedSimpleRefsetMember_WhenForceDeletingReleasedConcept() throws ServiceException {
+		// given
+		givenRefSetAncestorsExist();
+		givenVersionedMain();
+		givenCodeSystemExists(SHORTNAME_XX, BRANCH_XX);
+		String conceptId = givenConceptWithSimpleRefsetMemberOn(BRANCH_XX);
+		givenCodeSystemVersionedAt(SHORTNAME_XX, 20210131);
+
+		// when
+		conceptService.deleteConceptAndComponents(conceptId, BRANCH_XX, true);
+
+		// then
+		assertEquals(0, findSimpleRefsetMemberCount(conceptId, BRANCH_XX));
+		assertEquals(0, findSimpleRefsetMemberCount(conceptId, BRANCH_XX, false));
+	}
+
 	private void givenRefSetAncestorsExist() throws ServiceException {
 		// Create root components
 		conceptService.create(new Concept(Concepts.SNOMEDCT_ROOT), MAIN);
@@ -181,6 +248,27 @@ class ConceptUpdateHelperTest extends AbstractTest {
 		memberSearchRequest.referencedComponentId(referencedComponentId);
 
 		return memberSearchRequest;
+	}
+
+	private String givenConceptWithSimpleRefsetMemberOn(String branch) throws ServiceException {
+		Concept concept = conceptService.create(new Concept(), branch);
+		referenceSetMemberService.createMember(branch,
+				new ReferenceSetMember(Concepts.MODEL_MODULE, Concepts.REFSET_SIMPLE, concept.getId()));
+		return concept.getId();
+	}
+
+	private void givenCodeSystemVersionedAt(String shortName, int effectiveTime) {
+		codeSystemService.createVersion(codeSystemService.find(shortName), effectiveTime, String.valueOf(effectiveTime));
+	}
+
+	private long findSimpleRefsetMemberCount(String conceptId, String branch) {
+		return findSimpleRefsetMemberCount(conceptId, branch, true);
+	}
+
+	private long findSimpleRefsetMemberCount(String conceptId, String branch, boolean active) {
+		return referenceSetMemberService.findMembers(branch,
+				buildMemberSearchRequest(active, Concepts.REFSET_SIMPLE, conceptId),
+				PageRequest.of(0, 10)).getTotalElements();
 	}
 
 	private void givenCodeSystemExists(String shortName, String branchPath) {
