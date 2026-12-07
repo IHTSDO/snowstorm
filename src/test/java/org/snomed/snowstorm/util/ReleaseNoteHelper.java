@@ -13,6 +13,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * ReleaseNoteHelper will read a given local Git repository's commits, match the commits against Jira Cloud, then write a summary
@@ -157,15 +158,25 @@ public class ReleaseNoteHelper {
 		if (assigneeMap != null) {
 			assignee = (String) assigneeMap.get("displayName");
 		}
+		List<Map<String, Object>> fixVersionsList = (List<Map<String, Object>>) fieldsMap.get("fixVersions");
+		String fixVersions = "";
+		if (fixVersionsList != null) {
+			fixVersions = fixVersionsList.stream()
+					.map(v -> (String) v.get("name"))
+					.filter(Objects::nonNull)
+					.collect(Collectors.joining(", "));
+		}
 
-		return new Issue(commit.hash, issueKey, status, summary, assignee);
+		Issue issue = new Issue(commit.hash, issueKey, status, summary, assignee);
+		issue.setFixVersions(fixVersions);
+		return issue;
 	}
 
 	private void flushToFile(Map<String, Issue> issues) {
 		LOGGER.info("Writing summary to file");
 
 		try (BufferedWriter writer = new BufferedWriter(new FileWriter("commit-change-log.tsv"))) {
-			writer.write("Commit hash\tTicket\tTicket Status\tAssignee\tCommit comment\tTicket Summary");
+			writer.write("Commit hash\tTicket\tTicket Status\tAssignee\tCommit comment\tTicket Summary\tFix Versions");
 			writer.newLine();
 			for (String key : Lists.reverse(new ArrayList<>(issues.keySet()))) {
 				Issue issue = issues.get(key);
@@ -179,7 +190,8 @@ public class ReleaseNoteHelper {
 						issue.getStatus(),
 						issue.getAssignee(),
 						comments.toString(),
-						issue.getSummary()
+						issue.getSummary(),
+						issue.getFixVersions()
 				));
 				writer.newLine();
 			}
@@ -205,6 +217,7 @@ public class ReleaseNoteHelper {
 		private final List<Commit> commits = new ArrayList<>();
 		private String summary;
 		private String assignee;
+		private String fixVersions = "";
 
 		public Issue(String hash, String key, String status) {
 			this.hash = hash;
@@ -255,6 +268,14 @@ public class ReleaseNoteHelper {
 
 		public String getSummary() {
 			return summary;
+		}
+
+		public String getFixVersions() {
+			return fixVersions;
+		}
+
+		public void setFixVersions(String fixVersions) {
+			this.fixVersions = fixVersions;
 		}
 	}
 
