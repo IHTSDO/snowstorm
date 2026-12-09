@@ -764,7 +764,7 @@ public class CodeSystemService {
 		return codeSystem;
 	}
 
-	@PreAuthorize("hasPermission('ADMIN', #codeSystem.branchPath)")
+	@PreAuthorize("hasPermission('ADMIN', 'global') || hasPermission('ADMIN', #codeSystem.branchPath) || hasPermission('RELEASE_ADMIN', 'global') || hasPermission('RELEASE_ADMIN', #codeSystem.branchPath)")
 	@CacheEvict(value = {"code-systems", "code-system-branches"}, allEntries = true)
 	public CodeSystem updateNamingConvention(CodeSystem codeSystem, boolean legacyNamingConvention) {
 		logger.info("Setting legacyNamingConvention to {} for code system {}.", legacyNamingConvention, codeSystem.getShortName());
