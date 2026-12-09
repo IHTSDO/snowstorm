@@ -1,6 +1,7 @@
 package org.snomed.snowstorm.core.rf2.export;
 
 import io.kaicode.elasticvc.api.BranchService;
+import io.kaicode.elasticvc.domain.Metadata;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -213,12 +214,12 @@ class ExportServiceTest extends AbstractTest {
 			ZipEntry concreteRelationships = zipInputStream.getNextEntry();
 			assertEquals("SnomedCT_Export/Delta/Terminology/sct2_RelationshipConcreteValues_Delta_INT_20210731.txt", concreteRelationships.getName());
 			lines = getLines(zipInputStream);
-			assertEquals(3, lines.size());
+			assertEquals(2, lines.size());
 			assertEquals(RF2Constants.CONCRETE_RELATIONSHIP_HEADER, lines.get(0));
 			// Inferred type concrete relationship
 			assertTrue(lines.contains("125024\t\t1\t900000000000207008\t123001\t#100\t0\t1142135004\t900000000000011006\t900000000000451002"));
-			// Additional type concrete relationship
-			assertTrue(lines.contains("125025\t\t1\t900000000000207008\t123001\t\"PPA23080/021/002\"\t0\t680041000220101\t900000000000227009\t900000000000451002"));
+			// Additional type concrete relationship not exported, as the branch does not support them
+			assertFalse(lines.stream().anyMatch(line -> line.startsWith("125025\t")));
 
 			// Identifier
 			ZipEntry identifierTypes = zipInputStream.getNextEntry();
@@ -263,6 +264,9 @@ class ExportServiceTest extends AbstractTest {
 		// Create US code system
 		// Reuse content from MAIN.. not a very realistic test as the unversioned content should be on the US branch but this is sufficient for testing this class.
 		codeSystemService.createCodeSystem(new CodeSystem("SNOMEDCT-US", "MAIN/SNOMEDCT-US"));
+		// Concrete additional relationships are only exported where the branch supports them
+		Metadata usMetadata = branchService.findBranchOrThrow("MAIN/SNOMEDCT-US").getMetadata();
+		branchService.updateMetadata("MAIN/SNOMEDCT-US", usMetadata.putString(BranchMetadataKeys.SUPPORT_ADDITIONAL_CONCRETE_RELATIONSHIPS, "true"));
 
 		String descriptionTypeRefsetMemberId = referenceSetMemberService.findMembers("MAIN/SNOMEDCT-US", Concepts.FSN, PAGE_OF_ONE).getContent().get(0).getMemberId();
 		String descriptionLanguageRefsetMemberId = referenceSetMemberService.findMembers("MAIN/SNOMEDCT-US", descriptionId, PAGE_OF_ONE).getContent().get(0).getMemberId();
@@ -432,12 +436,12 @@ class ExportServiceTest extends AbstractTest {
 			ZipEntry concreteRelationships = zipInputStream.getNextEntry();
 			assertEquals("SnomedCT_Export/RF2Release/Terminology/sct2_RelationshipConcreteValues_Delta_INT_20210731.txt", concreteRelationships.getName());
 			lines = getLines(zipInputStream);
-			assertEquals(3, lines.size());
+			assertEquals(2, lines.size());
 			assertEquals(RF2Constants.CONCRETE_RELATIONSHIP_HEADER, lines.get(0));
 			// Inferred type concrete relationship
 			assertTrue(lines.contains("125024\t\t1\t900000000000207008\t123001\t#100\t0\t1142135004\t900000000000011006\t900000000000451002"));
-			// Additional type concrete relationship
-			assertTrue(lines.contains("125025\t\t1\t900000000000207008\t123001\t\"PPA23080/021/002\"\t0\t680041000220101\t900000000000227009\t900000000000451002"));
+			// Additional type concrete relationship not exported, as the branch does not support them
+			assertFalse(lines.stream().anyMatch(line -> line.startsWith("125025\t")));
 
 			// Identifier
 			ZipEntry identifierTypes = zipInputStream.getNextEntry();
@@ -524,12 +528,12 @@ class ExportServiceTest extends AbstractTest {
 			ZipEntry concreteRelationships = zipInputStream.getNextEntry();
 			assertEquals("SnomedCT_Export/RF2Release/Terminology/sct2_RelationshipConcreteValues_Delta_INT_20210731.txt", concreteRelationships.getName());
 			lines = getLines(zipInputStream);
-			assertEquals(3, lines.size());
+			assertEquals(2, lines.size());
 			assertEquals(RF2Constants.CONCRETE_RELATIONSHIP_HEADER, lines.get(0));
 			// Inferred type concrete relationship
 			assertTrue(lines.contains("125024\t\t1\t900000000000207008\t123001\t#100\t0\t1142135004\t900000000000011006\t900000000000451002"));
-			// Additional type concrete relationship
-			assertTrue(lines.contains("125025\t\t1\t900000000000207008\t123001\t\"PPA23080/021/002\"\t0\t680041000220101\t900000000000227009\t900000000000451002"));
+			// Additional type concrete relationship not exported, as the branch does not support them
+			assertFalse(lines.stream().anyMatch(line -> line.startsWith("125025\t")));
 
 
 			// Identifier

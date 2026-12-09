@@ -8,6 +8,7 @@ import com.google.common.collect.Sets;
 import io.kaicode.elasticvc.api.BranchCriteria;
 import io.kaicode.elasticvc.api.BranchService;
 import io.kaicode.elasticvc.api.VersionControlHelper;
+import io.kaicode.elasticvc.domain.Metadata;
 import org.apache.tomcat.util.http.fileupload.util.Streams;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,6 +79,7 @@ public class ExportService {
 	private static final String ASSOCIATION_REFSET_NAME = "Association";
 	private static final String LEGACY_SIMPLE_REFSET_NAME = "SimpleRefset";
 	private static final String SIMPLE_REFSET_NAME = "Simple";
+	private static final String TERMINOLOGY_FOLDER = "Terminology/";
 
 	private final Set<String> refsetTypesRequiredForClassification = Sets.newHashSet(Concepts.REFSET_MRCM_ATTRIBUTE_DOMAIN, Concepts.OWL_EXPRESSION_TYPE_REFERENCE_SET, Concepts.MODULE_DEPENDENCY_REFERENCE_SET);
 
@@ -275,6 +277,7 @@ public class ExportService {
 			}
 		}
 		final boolean legacyNamingConvention = codeSystem == null || codeSystem.isLegacyNamingConvention();
+		final boolean includeAdditionalConcreteRelationships = isAdditionalConcreteRelationshipsSupported(branchPath);
 
 		branchService.lockBranch(branchPath, branchMetadataHelper.getBranchLockMetadata("Exporting RF2 " + exportType.getName()));
 		try {
@@ -285,7 +288,7 @@ public class ExportService {
 
 				if (!refsetOnlyExport) {
 					// Write Concepts
-					int conceptLines = exportComponents(Concept.class, entryDirectoryPrefix, "Terminology/", "sct2_Concept_", filenameEffectiveDate, exportType, zipOutputStream,
+					int conceptLines = exportComponents(Concept.class, entryDirectoryPrefix, TERMINOLOGY_FOLDER, "sct2_Concept_", filenameEffectiveDate, exportType, zipOutputStream,
 							getContentQuery(exportType, moduleIds, startEffectiveTime, selectionBranchCriteria.getEntityBranchCriteria(Concept.class)).build()._toQuery(), transientEffectiveTime, null, codeSystemRF2Name, null);
 					logger.info("{} concept states exported", conceptLines);
 
@@ -294,21 +297,21 @@ public class ExportService {
 						Query descriptionBranchCriteria = selectionBranchCriteria.getEntityBranchCriteria(Description.class);
 						BoolQuery.Builder descriptionContentQuery = getContentQuery(exportType, moduleIds, startEffectiveTime, descriptionBranchCriteria);
 						descriptionContentQuery.mustNot(termQuery(Description.Fields.TYPE_ID, Concepts.TEXT_DEFINITION));
-						int descriptionLines = exportComponents(Description.class, entryDirectoryPrefix, "Terminology/", "sct2_Description_", filenameEffectiveDate, exportType, zipOutputStream,
+						int descriptionLines = exportComponents(Description.class, entryDirectoryPrefix, TERMINOLOGY_FOLDER, "sct2_Description_", filenameEffectiveDate, exportType, zipOutputStream,
 								descriptionContentQuery.build()._toQuery(), transientEffectiveTime, null, codeSystemRF2Name, null);
 						logger.info("{} description states exported", descriptionLines);
 
 						// Write Text Definitions
 						BoolQuery.Builder textDefinitionContentQuery = getContentQuery(exportType, moduleIds, startEffectiveTime, descriptionBranchCriteria);
 						textDefinitionContentQuery.must(termQuery(Description.Fields.TYPE_ID, Concepts.TEXT_DEFINITION));
-						int textDefinitionLines = exportComponents(Description.class, entryDirectoryPrefix, "Terminology/", "sct2_TextDefinition_", filenameEffectiveDate, exportType, zipOutputStream,
+						int textDefinitionLines = exportComponents(Description.class, entryDirectoryPrefix, TERMINOLOGY_FOLDER, "sct2_TextDefinition_", filenameEffectiveDate, exportType, zipOutputStream,
 								textDefinitionContentQuery.build()._toQuery(), transientEffectiveTime, null, codeSystemRF2Name, null);
 						logger.info("{} text defintion states exported", textDefinitionLines);
 					}
 
 					if (!languageOnly) {
 						exportRelationshipsAllTypes(filenameEffectiveDate, exportType, transientEffectiveTime, startEffectiveTime, moduleIds,
-								selectionBranchCriteria, entryDirectoryPrefix, zipOutputStream, codeSystemRF2Name);
+								selectionBranchCriteria, entryDirectoryPrefix, zipOutputStream, codeSystemRF2Name, includeAdditionalConcreteRelationships);
 						// Write Identifiers
 						exportIdentifiers(filenameEffectiveDate, exportType, transientEffectiveTime, startEffectiveTime, moduleIds,
 								selectionBranchCriteria, entryDirectoryPrefix, zipOutputStream, codeSystemRF2Name);
@@ -329,12 +332,18 @@ public class ExportService {
 		}
 	}
 
-	private void exportRelationshipsAllTypes(String filenameEffectiveDate, RF2Type exportType, String transientEffectiveTime, String startEffectiveTime, Set<String> moduleIds, BranchCriteria selectionBranchCriteria, String entryDirectoryPrefix, ZipOutputStream zipOutputStream, String codeSystemRF2Name) {
+	private boolean isAdditionalConcreteRelationshipsSupported(String branchPath) {
+		// Branch metadata is inherited, so this can be switched on for a code system, project or task
+		Metadata metadata = branchService.findBranchOrThrow(branchPath, true).getMetadata();
+		return metadata != null && Boolean.parseBoolean(metadata.getString(BranchMetadataKeys.SUPPORT_ADDITIONAL_CONCRETE_RELATIONSHIPS));
+	}
+
+	private void exportRelationshipsAllTypes(String filenameEffectiveDate, RF2Type exportType, String transientEffectiveTime, String startEffectiveTime, Set<String> moduleIds, BranchCriteria selectionBranchCriteria, String entryDirectoryPrefix, ZipOutputStream zipOutputStream, String codeSystemRF2Name, boolean includeAdditionalConcreteRelationships) {
 		// Write Stated Relationships
 		Query relationshipBranchCritera = selectionBranchCriteria.getEntityBranchCriteria(Relationship.class);
 		BoolQuery.Builder relationshipQuery = getContentQuery(exportType, moduleIds, startEffectiveTime, relationshipBranchCritera);
 		relationshipQuery.must(termQuery(Relationship.Fields.CHARACTERISTIC_TYPE_ID, Concepts.STATED_RELATIONSHIP));
-		int statedRelationshipLines = exportComponents(Relationship.class, entryDirectoryPrefix, "Terminology/", "sct2_StatedRelationship_", filenameEffectiveDate, exportType, zipOutputStream,
+		int statedRelationshipLines = exportComponents(Relationship.class, entryDirectoryPrefix, TERMINOLOGY_FOLDER, "sct2_StatedRelationship_", filenameEffectiveDate, exportType, zipOutputStream,
 				relationshipQuery.build()._toQuery(), transientEffectiveTime, null, codeSystemRF2Name, null);
 		logger.info("{} stated relationship states exported", statedRelationshipLines);
 
@@ -343,15 +352,19 @@ public class ExportService {
 		// Not 'stated' will include inferred and additional
 		relationshipQuery.mustNot(termQuery(Relationship.Fields.CHARACTERISTIC_TYPE_ID, Concepts.STATED_RELATIONSHIP));
 		relationshipQuery.must(existsQuery(Relationship.Fields.DESTINATION_ID));
-		int inferredRelationshipLines = exportComponents(Relationship.class, entryDirectoryPrefix, "Terminology/", "sct2_Relationship_", filenameEffectiveDate, exportType, zipOutputStream,
+		int inferredRelationshipLines = exportComponents(Relationship.class, entryDirectoryPrefix, TERMINOLOGY_FOLDER, "sct2_Relationship_", filenameEffectiveDate, exportType, zipOutputStream,
 				relationshipQuery.build()._toQuery(), transientEffectiveTime, null, codeSystemRF2Name, null);
 		logger.info("{} inferred (non-concrete) and additional relationship states exported", inferredRelationshipLines);
 
-		// Write Concrete Inferred Relationships
+		// Write Concrete Inferred Relationships, plus concrete additional relationships where the branch supports them
 		relationshipQuery = getContentQuery(exportType, moduleIds, startEffectiveTime, relationshipBranchCritera);
-		relationshipQuery.mustNot(termQuery(Relationship.Fields.CHARACTERISTIC_TYPE_ID, Concepts.STATED_RELATIONSHIP));
+		if (includeAdditionalConcreteRelationships) {
+			relationshipQuery.mustNot(termQuery(Relationship.Fields.CHARACTERISTIC_TYPE_ID, Concepts.STATED_RELATIONSHIP));
+		} else {
+			relationshipQuery.must(termQuery(Relationship.Fields.CHARACTERISTIC_TYPE_ID, Concepts.INFERRED_RELATIONSHIP));
+		}
 		relationshipQuery.must(existsQuery(Relationship.Fields.VALUE));
-		int inferredConcreteRelationshipLines = exportComponents(Relationship.class, entryDirectoryPrefix, "Terminology/", "sct2_RelationshipConcreteValues_", filenameEffectiveDate, exportType,
+		int inferredConcreteRelationshipLines = exportComponents(Relationship.class, entryDirectoryPrefix, TERMINOLOGY_FOLDER, "sct2_RelationshipConcreteValues_", filenameEffectiveDate, exportType,
 				zipOutputStream,
 				relationshipQuery.build()._toQuery(), transientEffectiveTime, null, codeSystemRF2Name, null);
 		logger.info("{} concrete inferred relationship states exported", inferredConcreteRelationshipLines);
@@ -359,7 +372,7 @@ public class ExportService {
 
 	private void exportIdentifiers(String filenameEffectiveDate, RF2Type exportType, String transientEffectiveTime, String startEffectiveTime, Set<String> moduleIds, BranchCriteria selectionBranchCriteria, String entryDirectoryPrefix, ZipOutputStream zipOutputStream, String codeSystemRF2Name) {
 		BoolQuery.Builder identifierContentQuery = getContentQuery(exportType, moduleIds, startEffectiveTime, selectionBranchCriteria.getEntityBranchCriteria(Identifier.class));
-		int identifierLines = exportComponents(Identifier.class, entryDirectoryPrefix, "Terminology/", "sct2_Identifier_", filenameEffectiveDate, exportType, zipOutputStream,
+		int identifierLines = exportComponents(Identifier.class, entryDirectoryPrefix, TERMINOLOGY_FOLDER, "sct2_Identifier_", filenameEffectiveDate, exportType, zipOutputStream,
 				identifierContentQuery.build()._toQuery(), transientEffectiveTime, null, codeSystemRF2Name, null);
 		logger.info("{} identifier states exported", identifierLines);
 	}
@@ -399,7 +412,7 @@ public class ExportService {
 				logger.info("Exporting Reference Set {} {} with {} members", refsetToExport, referenceSetType.getName(), memberCount);
 				String exportDir = referenceSetType.getExportDir();
 				String entryDirectory = !exportDir.startsWith("/") ? "Refset/" + exportDir + "/" : exportDir.substring(1) + "/";
-				String entryFilenamePrefix = (!entryDirectory.startsWith("Terminology/") ? "der2_" : "sct2_") + referenceSetType.getFieldTypes() + "Refset_" + getRefsetFileName(referenceSetType.getName(), legacyNamingConvention) + (refsetsOfThisType.size() > 1 ? refsetToExport : "");
+				String entryFilenamePrefix = (!entryDirectory.startsWith(TERMINOLOGY_FOLDER) ? "der2_" : "sct2_") + referenceSetType.getFieldTypes() + "Refset_" + getRefsetFileName(referenceSetType.getName(), legacyNamingConvention) + (refsetsOfThisType.size() > 1 ? refsetToExport : "");
 				exportComponents(
 						ReferenceSetMember.class,
 						entryDirectoryPrefix, entryDirectory,

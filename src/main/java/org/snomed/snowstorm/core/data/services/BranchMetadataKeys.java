@@ -17,4 +17,5 @@ public interface BranchMetadataKeys {
 	String ASSERTION_EXCLUSION_DEFAULT = "DEFAULT";
 	String IMPORT_TYPE = "importType";
 	String LABELS = "labels";
+	String SUPPORT_ADDITIONAL_CONCRETE_RELATIONSHIPS = "supportAdditionalConcreteRelationships";// Export concrete additional relationships only when "true"
 }
